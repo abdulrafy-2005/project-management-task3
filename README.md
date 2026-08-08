@@ -1,12 +1,3 @@
-# TaskBoard — Project Management Tool
-CodeAlpha Full Stack Development Internship — Task 3
-
-A Trello/Asana-style collaborative project management tool with group projects, task boards, assignments, comments, and **real-time updates via WebSockets (Socket.io)**.
-
-- **Backend:** Node.js + Express.js + MongoDB (Mongoose) + JWT auth + Socket.io
-- **Frontend:** Plain HTML, CSS, JavaScript (no framework)
-
----
 
 ## 1. Features
 
