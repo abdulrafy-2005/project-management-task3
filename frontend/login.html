@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Log In · TaskBoard</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div class="auth-wrapper">
+  <div class="auth-card">
+    <h1>📋 TaskBoard</h1>
+    <p class="subtitle">Log in to manage your projects</p>
+    <div class="error-msg" id="errorMsg"></div>
+    <form id="loginForm">
+      <div class="field">
+        <label for="email">Email</label>
+        <input type="email" id="email" placeholder="you@example.com" required />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" placeholder="Your password" required />
+      </div>
+      <button type="submit" class="btn full" id="submitBtn">Log In</button>
+    </form>
+    <p class="switch-auth">Don't have an account? <a href="register.html">Sign up</a></p>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+  if (Auth.getToken()) window.location.href = 'dashboard.html';
+
+  const form = document.getElementById('loginForm');
+  const errorMsg = document.getElementById('errorMsg');
+  const submitBtn = document.getElementById('submitBtn');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorMsg.classList.remove('show');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Logging in...';
+    try {
+      const data = await apiRequest('/auth/login', {
+        method: 'POST',
+        body: {
+          email: document.getElementById('email').value.trim(),
+          password: document.getElementById('password').value,
+        },
+      });
+      Auth.setSession(data.token, data.user);
+      window.location.href = 'dashboard.html';
+    } catch (err) {
+      errorMsg.textContent = err.message;
+      errorMsg.classList.add('show');
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Log In';
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dashboard · TaskBoard</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<div class="container">
+  <div class="dashboard-header">
+    <h2>Your Projects</h2>
+    <button class="btn" id="newProjectBtn">+ New Project</button>
+  </div>
+
+  <div id="projectGrid" class="project-grid"></div>
+  <div class="spinner" id="spinner"></div>
+  <div class="empty-state" id="emptyState" style="display:none">
+    <p>You don't have any projects yet.</p>
+    <button class="btn" id="emptyCreateBtn">Create your first project</button>
+  </div>
+</div>
+
+<!-- New Project Modal -->
+<div class="modal-overlay hidden" id="newProjectModal">
+  <div class="modal">
+    <h3>Create New Project</h3>
+    <div class="error-msg" id="projectErrorMsg"></div>
+    <div class="field">
+      <label>Project name</label>
+      <input type="text" id="projectName" maxlength="80" placeholder="e.g. Website Redesign" />
+    </div>
+    <div class="field">
+      <label>Description (optional)</label>
+      <textarea id="projectDesc" rows="3" maxlength="400" placeholder="What is this project about?"></textarea>
+    </div>
+    <div style="display:flex; gap:10px; margin-top:10px;">
+      <button class="btn" id="createProjectBtn">Create</button>
+      <button class="btn secondary" id="cancelProjectBtn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/socket.js"></script>
+<script src="js/navbar.js"></script>
+<script>
+  Auth.requireAuth();
+  const currentUser = Auth.getUser();
+  renderNavbar();
+
+  const grid = document.getElementById('projectGrid');
+  const spinner = document.getElementById('spinner');
+  const emptyState = document.getElementById('emptyState');
+  const modal = document.getElementById('newProjectModal');
+  const errorMsg = document.getElementById('projectErrorMsg');
+
+  function openModal() {
+    modal.classList.remove('hidden');
+    document.getElementById('projectName').value = '';
+    document.getElementById('projectDesc').value = '';
+    errorMsg.classList.remove('show');
+  }
+  function closeModal() { modal.classList.add('hidden'); }
+
+  document.getElementById('newProjectBtn').addEventListener('click', openModal);
+  document.getElementById('emptyCreateBtn').addEventListener('click', openModal);
+  document.getElementById('cancelProjectBtn').addEventListener('click', closeModal);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+  document.getElementById('createProjectBtn').addEventListener('click', async () => {
+    const name = document.getElementById('projectName').value.trim();
+    const description = document.getElementById('projectDesc').value.trim();
+    if (!name) {
+      errorMsg.textContent = 'Project name is required.';
+      errorMsg.classList.add('show');
+      return;
+    }
+    try {
+      const project = await apiRequest('/projects', { method: 'POST', body: { name, description } });
+      closeModal();
+      window.location.href = `board.html?id=${project._id}`;
+    } catch (err) {
+      errorMsg.textContent = err.message;
+      errorMsg.classList.add('show');
+    }
+  });
+
+  function renderProjectCard(project) {
+    const card = document.createElement('div');
+    card.className = 'card project-card';
+    const membersHtml = project.members
+      .slice(0, 4)
+      .map((m) => avatarHtml(m))
+      .join('');
+    card.innerHTML = `
+      <h3></h3>
+      <p></p>
+      <div class="project-meta">
+        <span>Owner: ${project.owner.name}</span>
+        <div class="avatar-stack">${membersHtml}</div>
+      </div>
+    `;
+    card.querySelector('h3').textContent = project.name;
+    card.querySelector('p').textContent = project.description || 'No description';
+    card.addEventListener('click', () => {
+      window.location.href = `board.html?id=${project._id}`;
+    });
+    return card;
+  }
+
+  async function loadProjects() {
+    spinner.style.display = 'block';
+    try {
+      const projects = await apiRequest('/projects');
+      grid.innerHTML = '';
+      if (projects.length === 0) {
+        emptyState.style.display = 'block';
+      } else {
+        emptyState.style.display = 'none';
+        projects.forEach((p) => grid.appendChild(renderProjectCard(p)));
+      }
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      spinner.style.display = 'none';
+    }
+  }
+
+  loadProjects();
+</script>
+</body>
+</html>

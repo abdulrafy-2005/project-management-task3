@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Board · TaskBoard</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<div class="container">
+  <div class="board-header">
+    <div>
+      <h2 id="projectName">Loading...</h2>
+      <p id="projectDesc"></p>
+    </div>
+    <div class="board-actions">
+      <button class="btn secondary small" id="manageMembersBtn">👥 Members</button>
+      <button class="btn danger small" id="deleteProjectBtn" style="display:none">Delete Project</button>
+    </div>
+  </div>
+
+  <div class="members-row" id="membersRow"></div>
+
+  <div class="board" id="board">
+    <div class="column" data-status="todo">
+      <div class="column-header">
+        <h4>To Do</h4>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span class="column-count" id="count-todo">0</span>
+          <button class="column-add-btn" data-status="todo">+</button>
+        </div>
+      </div>
+      <div class="task-list" data-status="todo" id="list-todo"></div>
+    </div>
+
+    <div class="column" data-status="inprogress">
+      <div class="column-header">
+        <h4>In Progress</h4>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span class="column-count" id="count-inprogress">0</span>
+          <button class="column-add-btn" data-status="inprogress">+</button>
+        </div>
+      </div>
+      <div class="task-list" data-status="inprogress" id="list-inprogress"></div>
+    </div>
+
+    <div class="column" data-status="done">
+      <div class="column-header">
+        <h4>Done</h4>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span class="column-count" id="count-done">0</span>
+          <button class="column-add-btn" data-status="done">+</button>
+        </div>
+      </div>
+      <div class="task-list" data-status="done" id="list-done"></div>
+    </div>
+  </div>
+
+  <div class="spinner" id="spinner"></div>
+</div>
+
+<!-- New Task Modal -->
+<div class="modal-overlay hidden" id="newTaskModal">
+  <div class="modal">
+    <h3>New Task</h3>
+    <div class="error-msg" id="taskErrorMsg"></div>
+    <div class="field">
+      <label>Title</label>
+      <input type="text" id="taskTitle" maxlength="150" placeholder="e.g. Design homepage mockup" />
+    </div>
+    <div class="field">
+      <label>Description (optional)</label>
+      <textarea id="taskDesc" rows="3" maxlength="1000"></textarea>
+    </div>
+    <div class="field">
+      <label>Assign to</label>
+      <select id="taskAssignee"><option value="">Unassigned</option></select>
+    </div>
+    <div class="field">
+      <label>Due date (optional)</label>
+      <input type="date" id="taskDueDate" />
+    </div>
+    <div style="display:flex; gap:10px; margin-top:10px;">
+      <button class="btn" id="createTaskBtn">Create Task</button>
+      <button class="btn secondary" id="cancelTaskBtn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Task Detail Modal -->
+<div class="modal-overlay hidden" id="taskDetailModal">
+  <div class="modal">
+    <h3 id="detailTitle"></h3>
+    <p class="task-detail-desc" id="detailDesc"></p>
+
+    <div class="task-detail-row">
+      <label>Status</label>
+      <select id="detailStatus">
+        <option value="todo">To Do</option>
+        <option value="inprogress">In Progress</option>
+        <option value="done">Done</option>
+      </select>
+    </div>
+    <div class="task-detail-row">
+      <label>Assignee</label>
+      <select id="detailAssignee"><option value="">Unassigned</option></select>
+    </div>
+    <div class="task-detail-row">
+      <label>Due date</label>
+      <input type="date" id="detailDueDate" />
+    </div>
+
+    <hr style="border:none; border-top:1px solid var(--border); margin:14px 0;" />
+
+    <h4 style="margin:0 0 8px; font-size:13px; color:var(--muted); text-transform:uppercase;">Comments</h4>
+    <div class="comments-list" id="commentsList"></div>
+    <form class="comment-form" id="commentForm">
+      <input type="text" id="commentInput" placeholder="Write a comment..." maxlength="500" />
+      <button type="submit" class="btn small">Post</button>
+    </form>
+
+    <div style="display:flex; gap:10px; margin-top:16px;">
+      <button class="btn secondary" id="closeDetailBtn">Close</button>
+      <button class="btn danger" id="deleteTaskBtn" style="margin-left:auto;">Delete Task</button>
+    </div>
+  </div>
+</div>
+
+<!-- Members Modal -->
+<div class="modal-overlay hidden" id="membersModal">
+  <div class="modal">
+    <h3>Project Members</h3>
+    <div class="error-msg" id="memberErrorMsg"></div>
+    <div id="membersList" style="margin-bottom:16px;"></div>
+    <div class="field" id="addMemberField">
+      <label>Add member by email</label>
+      <input type="email" id="memberEmail" placeholder="teammate@example.com" />
+    </div>
+    <div style="display:flex; gap:10px;">
+      <button class="btn small" id="addMemberBtn">Add Member</button>
+      <button class="btn secondary small" id="closeMembersBtn">Close</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/socket.js"></script>
+<script src="js/navbar.js"></script>
+<script>
+  Auth.requireAuth();
+  const currentUser = Auth.getUser();
+  renderNavbar();
+
+  const params = new URLSearchParams(window.location.search);
+  const projectId = params.get('id');
+  if (!projectId) window.location.href = 'dashboard.html';
+
+  let project = null;
+  let tasks = [];
+  let activeTaskId = null;
+
+  const spinner = document.getElementById('spinner');
+  const lists = {
+    todo: document.getElementById('list-todo'),
+    inprogress: document.getElementById('list-inprogress'),
+    done: document.getElementById('list-done'),
+  };
+
+  async function loadBoard() {
+    spinner.style.display = 'block';
+    try {
+      const data = await apiRequest(`/projects/${projectId}`);
+      project = data.project;
+      tasks = data.tasks;
+      renderProjectHeader();
+      renderMembersRow();
+      renderAssigneeOptions();
+      renderBoard();
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      spinner.style.display = 'none';
+    }
+  }
+
+  function renderProjectHeader() {
+    document.title = `${project.name} · TaskBoard`;
+    document.getElementById('projectName').textContent = project.name;
+    document.getElementById('projectDesc').textContent = project.description || '';
+    const isOwner = project.owner._id === currentUser.id;
+    document.getElementById('deleteProjectBtn').style.display = isOwner ? 'inline-block' : 'none';
+    document.getElementById('addMemberField').style.display = isOwner ? 'block' : 'none';
+    document.getElementById('addMemberBtn').style.display = isOwner ? 'inline-block' : 'none';
+  }
+
+  function renderMembersRow() {
+    const row = document.getElementById('membersRow');
+    row.innerHTML = project.members.map((m) => avatarHtml(m)).join('');
+  }
+
+  function renderAssigneeOptions() {
+    const options = ['<option value="">Unassigned</option>']
+      .concat(project.members.map((m) => `<option value="${m._id}">${m.name}</option>`))
+      .join('');
+    document.getElementById('taskAssignee').innerHTML = options;
+    document.getElementById('detailAssignee').innerHTML = options;
+  }
+
+  function renderBoard() {
+    Object.keys(lists).forEach((status) => { lists[status].innerHTML = ''; });
+    const counts = { todo: 0, inprogress: 0, done: 0 };
+
+    tasks
+      .slice()
+      .sort((a, b) => a.order - b.order)
+      .forEach((task) => {
+        counts[task.status]++;
+        lists[task.status].appendChild(renderTaskCard(task));
+      });
+
+    Object.keys(counts).forEach((status) => {
+      document.getElementById(`count-${status}`).textContent = counts[status];
+      if (counts[status] === 0) {
+        lists[status].innerHTML = '<div class="empty-column">No tasks</div>';
+      }
+    });
+  }
+
+  function renderTaskCard(task) {
+    const card = document.createElement('div');
+    card.className = 'task-card';
+    card.draggable = true;
+    card.dataset.taskId = task._id;
+
+    const dueBadge = task.dueDate
+      ? `<span class="task-due ${isOverdue(task.dueDate) ? 'overdue' : ''}">${formatDueDate(task.dueDate)}</span>`
+      : '<span></span>';
+
+    card.innerHTML = `
+      <div class="task-title"></div>
+      <div class="task-meta">
+        ${dueBadge}
+        ${task.assignee ? avatarHtml(task.assignee) : ''}
+      </div>
+    `;
+    card.querySelector('.task-title').textContent = task.title;
+
+    card.addEventListener('click', () => openTaskDetail(task._id));
+    card.addEventListener('dragstart', () => card.classList.add('dragging'));
+    card.addEventListener('dragend', () => card.classList.remove('dragging'));
+
+    return card;
+  }
+
+  Object.entries(lists).forEach(([status, listEl]) => {
+    const column = listEl.closest('.column');
+
+    listEl.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      column.classList.add('drag-over');
+    });
+    listEl.addEventListener('dragleave', () => column.classList.remove('drag-over'));
+
+    listEl.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      column.classList.remove('drag-over');
+      const draggingCard = document.querySelector('.task-card.dragging');
+      if (!draggingCard) return;
+      const taskId = draggingCard.dataset.taskId;
+      const task = tasks.find((t) => t._id === taskId);
+      if (!task || task.status === status) return;
+
+      task.status = status;
+      renderBoard();
+
+      try {
+        await apiRequest(`/tasks/${taskId}`, { method: 'PATCH', body: { status } });
+      } catch (err) {
+        showToast(err.message);
+        loadBoard();
+      }
+    });
+  });
+
+  const newTaskModal = document.getElementById('newTaskModal');
+  let newTaskStatus = 'todo';
+
+  document.querySelectorAll('.column-add-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      newTaskStatus = btn.dataset.status;
+      document.getElementById('taskTitle').value = '';
+      document.getElementById('taskDesc').value = '';
+      document.getElementById('taskAssignee').value = '';
+      document.getElementById('taskDueDate').value = '';
+      document.getElementById('taskErrorMsg').classList.remove('show');
+      newTaskModal.classList.remove('hidden');
+    });
+  });
+
+  document.getElementById('cancelTaskBtn').addEventListener('click', () => newTaskModal.classList.add('hidden'));
+  newTaskModal.addEventListener('click', (e) => { if (e.target === newTaskModal) newTaskModal.classList.add('hidden'); });
+
+  document.getElementById('createTaskBtn').addEventListener('click', async () => {
+    const title = document.getElementById('taskTitle').value.trim();
+    const errorMsg = document.getElementById('taskErrorMsg');
+    if (!title) {
+      errorMsg.textContent = 'Task title is required.';
+      errorMsg.classList.add('show');
+      return;
+    }
+    try {
+      await apiRequest('/tasks', {
+        method: 'POST',
+        body: {
+          projectId,
+          title,
+          description: document.getElementById('taskDesc').value.trim(),
+          assignee: document.getElementById('taskAssignee').value || null,
+          dueDate: document.getElementById('taskDueDate').value || null,
+          status: newTaskStatus,
+        },
+      });
+      newTaskModal.classList.add('hidden');
+    } catch (err) {
+      errorMsg.textContent = err.message;
+      errorMsg.classList.add('show');
+    }
+  });
+
+  const taskDetailModal = document.getElementById('taskDetailModal');
+
+  async function openTaskDetail(taskId) {
+    const task = tasks.find((t) => t._id === taskId);
+    if (!task) return;
+    activeTaskId = taskId;
+
+    document.getElementById('detailTitle').textContent = task.title;
+    document.getElementById('detailDesc').textContent = task.description || 'No description provided.';
+    document.getElementById('detailStatus').value = task.status;
+    document.getElementById('detailAssignee').value = task.assignee ? task.assignee._id : '';
+    document.getElementById('detailDueDate').value = task.dueDate ? task.dueDate.substring(0, 10) : '';
+
+    taskDetailModal.classList.remove('hidden');
+
+    const commentsList = document.getElementById('commentsList');
+    commentsList.innerHTML = '<div class="empty-column">Loading comments...</div>';
+    try {
+      const comments = await apiRequest(`/tasks/${taskId}/comments`);
+      renderComments(comments);
+    } catch (err) {
+      commentsList.innerHTML = '<div class="empty-column">Failed to load comments.</div>';
+    }
+  }
+
+  function renderComments(comments) {
+    const commentsList = document.getElementById('commentsList');
+    if (comments.length === 0) {
+      commentsList.innerHTML = '<div class="empty-column">No comments yet.</div>';
+      return;
+    }
+    commentsList.innerHTML = '';
+    comments.forEach((c) => commentsList.appendChild(renderComment(c)));
+    commentsList.scrollTop = commentsList.scrollHeight;
+  }
+
+  function renderComment(comment) {
+    const div = document.createElement('div');
+    div.className = 'comment';
+    div.innerHTML = `
+      ${avatarHtml(comment.author)}
+      <div class="comment-bubble">
+        <div class="name"></div>
+        <div class="content"></div>
+      </div>
+    `;
+    div.querySelector('.name').textContent = comment.author.name;
+    div.querySelector('.content').textContent = comment.content;
+    return div;
+  }
+
+  document.getElementById('closeDetailBtn').addEventListener('click', () => {
+    taskDetailModal.classList.add('hidden');
+    activeTaskId = null;
+  });
+  taskDetailModal.addEventListener('click', (e) => {
+    if (e.target === taskDetailModal) { taskDetailModal.classList.add('hidden'); activeTaskId = null; }
+  });
+
+  async function saveTaskField(field, value) {
+    if (!activeTaskId) return;
+    try {
+      await apiRequest(`/tasks/${activeTaskId}`, { method: 'PATCH', body: { [field]: value } });
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  document.getElementById('detailStatus').addEventListener('change', (e) => saveTaskField('status', e.target.value));
+  document.getElementById('detailAssignee').addEventListener('change', (e) => saveTaskField('assignee', e.target.value || null));
+  document.getElementById('detailDueDate').addEventListener('change', (e) => saveTaskField('dueDate', e.target.value || null));
+
+  document.getElementById('deleteTaskBtn').addEventListener('click', async () => {
+    if (!activeTaskId) return;
+    if (!confirm('Delete this task?')) return;
+    try {
+      await apiRequest(`/tasks/${activeTaskId}`, { method: 'DELETE' });
+      taskDetailModal.classList.add('hidden');
+      activeTaskId = null;
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('commentForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('commentInput');
+    const content = input.value.trim();
+    if (!content || !activeTaskId) return;
+    try {
+      await apiRequest(`/tasks/${activeTaskId}/comments`, { method: 'POST', body: { content } });
+      input.value = '';
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  const membersModal = document.getElementById('membersModal');
+
+  function renderMembersList() {
+    const list = document.getElementById('membersList');
+    list.innerHTML = project.members
+      .map(
+        (m) => `
+      <div style="display:flex; align-items:center; gap:10px; padding:6px 0;">
+        ${avatarHtml(m)}
+        <div>
+          <div style="font-weight:600; font-size:13px;">${m.name}${m._id === project.owner._id ? ' (Owner)' : ''}</div>
+          <div style="font-size:12px; color:var(--muted);">${m.email}</div>
+        </div>
+      </div>
+    `
+      )
+      .join('');
+  }
+
+  document.getElementById('manageMembersBtn').addEventListener('click', () => {
+    renderMembersList();
+    document.getElementById('memberErrorMsg').classList.remove('show');
+    membersModal.classList.remove('hidden');
+  });
+  document.getElementById('closeMembersBtn').addEventListener('click', () => membersModal.classList.add('hidden'));
+  membersModal.addEventListener('click', (e) => { if (e.target === membersModal) membersModal.classList.add('hidden'); });
+
+  document.getElementById('addMemberBtn').addEventListener('click', async () => {
+    const email = document.getElementById('memberEmail').value.trim();
+    const errorMsg = document.getElementById('memberErrorMsg');
+    if (!email) {
+      errorMsg.textContent = 'Enter an email address.';
+      errorMsg.classList.add('show');
+      return;
+    }
+    try {
+      const updatedProject = await apiRequest(`/projects/${projectId}/members`, { method: 'POST', body: { email } });
+      project.members = updatedProject.members;
+      renderMembersList();
+      renderMembersRow();
+      renderAssigneeOptions();
+      document.getElementById('memberEmail').value = '';
+      showToast('Member added.');
+    } catch (err) {
+      errorMsg.textContent = err.message;
+      errorMsg.classList.add('show');
+    }
+  });
+
+  document.getElementById('deleteProjectBtn').addEventListener('click', async () => {
+    if (!confirm('Delete this project and all its tasks? This cannot be undone.')) return;
+    try {
+      await apiRequest(`/projects/${projectId}`, { method: 'DELETE' });
+      window.location.href = 'dashboard.html';
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  function setupSocket() {
+    const socket = getSocket();
+    if (!socket) return;
+
+    socket.emit('project:join', projectId);
+
+    socket.on('task:created', (task) => {
+      if (!tasks.some((t) => t._id === task._id)) {
+        tasks.push(task);
+        renderBoard();
+      }
+    });
+
+    socket.on('task:updated', (updatedTask) => {
+      const idx = tasks.findIndex((t) => t._id === updatedTask._id);
+      if (idx !== -1) tasks[idx] = updatedTask;
+      renderBoard();
+      if (activeTaskId === updatedTask._id) openTaskDetail(updatedTask._id);
+    });
+
+    socket.on('task:deleted', ({ taskId }) => {
+      tasks = tasks.filter((t) => t._id !== taskId);
+      renderBoard();
+      if (activeTaskId === taskId) {
+        taskDetailModal.classList.add('hidden');
+        activeTaskId = null;
+      }
+    });
+
+    socket.on('comment:added', ({ taskId }) => {
+      if (activeTaskId === taskId) {
+        apiRequest(`/tasks/${taskId}/comments`).then(renderComments).catch(() => {});
+      }
+    });
+
+    socket.on('project:memberAdded', ({ projectId: pid }) => {
+      if (pid === projectId) loadBoard();
+    });
+  }
+
+  loadBoard().then(setupSocket);
+</script>
+</body>
+</html>
